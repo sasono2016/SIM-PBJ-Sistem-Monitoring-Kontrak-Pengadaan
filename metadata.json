@@ -1,0 +1,6 @@
+{
+  "name": "SIM-PBJ: Sistem Monitoring Kontrak & Pengadaan",
+  "description": "Sistem Informasi Manajemen Pengadaan Barang/Jasa (PBJ), Monitoring Pelaksanaan Kontrak, BAST, SPP SAKTI, Termin Pembayaran, dan Realisasi Bulanan aman dengan otentikasi pengguna.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
