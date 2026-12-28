@@ -222,6 +222,10 @@ export interface TagihanBAP {
   kesesuaianAkunPembebanan?: string;
   ppnPajak?: number;
   pphPajak?: number;
+  usePpn11?: boolean;
+  usePph2?: boolean;
+  nilaiDpp?: number;
+  nilaiTanpaPpn11?: number;
   ketersediaanPagu?: number;
   catatanPenguji?: string;
   namaPpspm?: string;
@@ -236,6 +240,11 @@ export interface FakturPajakRecord {
   penerima: string;
   jumlah: number;
   nilaiPpn: number;
+  nilaiPph?: number;
+  usePpn11?: boolean;
+  usePph2?: boolean;
+  nilaiDpp?: number;
+  nilaiTanpaPpn11?: number;
   noFaktur: string; // e.g. "02002600348883799", or "-"
   tglFaktur: string; // e.g. "2026-09-02"
   linkGoogleDrive?: string; // Link GD for Google Drive file / folder

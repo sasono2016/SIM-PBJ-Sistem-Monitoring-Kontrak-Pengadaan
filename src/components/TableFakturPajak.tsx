@@ -59,6 +59,9 @@ export const TableFakturPajak: React.FC<TableFakturPajakProps> = ({
   const [formPenerima, setFormPenerima] = useState('');
   const [formJumlah, setFormJumlah] = useState<number>(0);
   const [formNilaiPpn, setFormNilaiPpn] = useState<number>(0);
+  const [formNilaiPph, setFormNilaiPph] = useState<number>(0);
+  const [formUsePpn11, setFormUsePpn11] = useState<boolean>(true);
+  const [formUsePph2, setFormUsePph2] = useState<boolean>(false);
   const [formNoFaktur, setFormNoFaktur] = useState('');
   const [formTglFaktur, setFormTglFaktur] = useState('');
   const [formLinkGd, setFormLinkGd] = useState('');
@@ -76,6 +79,9 @@ export const TableFakturPajak: React.FC<TableFakturPajakProps> = ({
     setFormPenerima('');
     setFormJumlah(0);
     setFormNilaiPpn(0);
+    setFormNilaiPph(0);
+    setFormUsePpn11(true);
+    setFormUsePph2(false);
     setFormNoFaktur('');
     setFormTglFaktur(new Date().toISOString().slice(0, 10));
     setFormLinkGd('');
@@ -91,6 +97,9 @@ export const TableFakturPajak: React.FC<TableFakturPajakProps> = ({
     setFormPenerima(item.penerima);
     setFormJumlah(item.jumlah);
     setFormNilaiPpn(item.nilaiPpn);
+    setFormNilaiPph(item.nilaiPph || 0);
+    setFormUsePpn11(item.usePpn11 ?? item.nilaiPpn > 0);
+    setFormUsePph2(item.usePph2 ?? (item.nilaiPph || 0) > 0);
     setFormNoFaktur(item.noFaktur);
     setFormTglFaktur(item.tglFaktur);
     setFormLinkGd(item.linkGoogleDrive || '');
@@ -98,13 +107,35 @@ export const TableFakturPajak: React.FC<TableFakturPajakProps> = ({
     setIsModalOpen(true);
   };
 
-  // Auto calculate PPN (11%)
+  // Derived tax breakdown from formJumlah (Nilai Bayar)
+  const formNilaiDpp = formJumlah > 0 ? Math.round(formJumlah / 1.11) : 0;
+  const formNilaiTanpaPpn11 = formJumlah > 0 ? Math.round(formJumlah / 1.11 / 1.02) : 0;
+
+  const recalcModalTaxes = (jumlah: number, usePpn: boolean, usePph: boolean) => {
+    if (jumlah <= 0) {
+      setFormNilaiPpn(0);
+      setFormNilaiPph(0);
+      return;
+    }
+    const dpp = Math.round(jumlah / 1.11);
+    const nonPpn11 = Math.round(jumlah / 1.11 / 1.02);
+    setFormNilaiPpn(usePpn ? jumlah - dpp : 0);
+    setFormNilaiPph(usePph ? (usePpn ? Math.round(dpp * 0.02) : Math.max(0, dpp - nonPpn11)) : 0);
+  };
+
+  // Auto calculate PPN (11% / 12%)
   const handleAutoCalcPpn = (rate: number = 0.11) => {
     if (formJumlah > 0) {
       // DPP = Jumlah / (1 + rate) -> PPN = Jumlah - DPP
       const dpp = Math.round(formJumlah / (1 + rate));
       const calculatedPpn = formJumlah - dpp;
       setFormNilaiPpn(calculatedPpn);
+      if (rate === 0.11) {
+        setFormUsePpn11(true);
+        if (formUsePph2) {
+          setFormNilaiPph(Math.round(dpp * 0.02));
+        }
+      }
     }
   };
 
@@ -123,6 +154,11 @@ export const TableFakturPajak: React.FC<TableFakturPajakProps> = ({
         penerima: formPenerima.trim(),
         jumlah: Number(formJumlah) || 0,
         nilaiPpn: Number(formNilaiPpn) || 0,
+        nilaiPph: Number(formNilaiPph) || 0,
+        usePpn11: formUsePpn11,
+        usePph2: formUsePph2,
+        nilaiDpp: formNilaiDpp,
+        nilaiTanpaPpn11: formNilaiTanpaPpn11,
         noFaktur: formNoFaktur.trim() || '-',
         tglFaktur: formTglFaktur,
         linkGoogleDrive: formLinkGd.trim(),
@@ -139,6 +175,11 @@ export const TableFakturPajak: React.FC<TableFakturPajakProps> = ({
         penerima: formPenerima.trim(),
         jumlah: Number(formJumlah) || 0,
         nilaiPpn: Number(formNilaiPpn) || 0,
+        nilaiPph: Number(formNilaiPph) || 0,
+        usePpn11: formUsePpn11,
+        usePph2: formUsePph2,
+        nilaiDpp: formNilaiDpp,
+        nilaiTanpaPpn11: formNilaiTanpaPpn11,
         noFaktur: formNoFaktur.trim() || '-',
         tglFaktur: formTglFaktur,
         linkGoogleDrive: formLinkGd.trim(),
@@ -810,7 +851,11 @@ export const TableFakturPajak: React.FC<TableFakturPajakProps> = ({
                     required
                     min={0}
                     value={formJumlah}
-                    onChange={(e) => setFormJumlah(Number(e.target.value))}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      setFormJumlah(val);
+                      recalcModalTaxes(val, formUsePpn11, formUsePph2);
+                    }}
                     placeholder="39895000"
                     className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono text-xs focus:outline-none focus:border-emerald-500"
                   />
@@ -849,6 +894,64 @@ export const TableFakturPajak: React.FC<TableFakturPajakProps> = ({
                     placeholder="3953559"
                     className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono text-xs focus:outline-none focus:border-emerald-500"
                   />
+                </div>
+              </div>
+
+              {/* Opsi Pajak 11% & 2% */}
+              <div className="p-3 rounded-xl bg-slate-950/90 border border-slate-800 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="font-semibold text-slate-300 text-[11px]">
+                    Opsi Perhitungan Pajak (PPN 11% &amp; PPh 2%)
+                  </span>
+                  <div className="flex items-center gap-3">
+                    <label className="flex items-center gap-1.5 text-[11px] text-slate-200 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={formUsePpn11}
+                        onChange={(e) => {
+                          const next = e.target.checked;
+                          setFormUsePpn11(next);
+                          recalcModalTaxes(formJumlah, next, formUsePph2);
+                        }}
+                        className="rounded border-slate-600 bg-slate-900 text-indigo-500 focus:ring-indigo-500 cursor-pointer"
+                      />
+                      <span>PPN 11%</span>
+                    </label>
+                    <label className="flex items-center gap-1.5 text-[11px] text-slate-200 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={formUsePph2}
+                        onChange={(e) => {
+                          const next = e.target.checked;
+                          setFormUsePph2(next);
+                          recalcModalTaxes(formJumlah, formUsePpn11, next);
+                        }}
+                        className="rounded border-slate-600 bg-slate-900 text-amber-500 focus:ring-amber-500 cursor-pointer"
+                      />
+                      <span>PPh 2%</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono text-[11px]">
+                  <div className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5">
+                    <span className="text-[10px] text-slate-400 font-sans block">Nilai Kena Pajak (÷ 1,11)</span>
+                    <span className="text-cyan-300 font-semibold">{formatRupiah(formNilaiDpp)}</span>
+                  </div>
+                  <div className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5">
+                    <span className="text-[10px] text-slate-400 font-sans block">Tanpa Pajak 11% (÷ 1,11 ÷ 1,02)</span>
+                    <span className="text-emerald-300 font-semibold">{formatRupiah(formNilaiTanpaPpn11)}</span>
+                  </div>
+                  <div>
+                    <label className="text-[10px] text-slate-400 font-sans block mb-0.5">Nilai PPh 2% (Rp)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={formNilaiPph}
+                      onChange={(e) => setFormNilaiPph(Number(e.target.value))}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-white font-mono text-[11px] focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
                 </div>
               </div>
 

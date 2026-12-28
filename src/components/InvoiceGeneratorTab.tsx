@@ -186,6 +186,9 @@ export const InvoiceGeneratorTab: React.FC<InvoiceGeneratorTabProps> = ({
   const [kesesuaianAkun, setKesesuaianAkun] = useState('059.09.WA.7427.CCL.101.101.A.522141');
   const [ppnPajak, setPpnPajak] = useState(3953559);
   const [pphPajak, setPphPajak] = useState(718829);
+  const [usePpn11, setUsePpn11] = useState(true);
+  const [usePph2, setUsePph2] = useState(true);
+  const [autoCalcTax, setAutoCalcTax] = useState(true);
   const [ketersediaanPagu, setKetersediaanPagu] = useState(1920332973);
   const [catatanPenguji, setCatatanPenguji] = useState('');
   const [namaPpspm, setNamaPpspm] = useState('PPSPM');
@@ -409,6 +412,9 @@ export const InvoiceGeneratorTab: React.FC<InvoiceGeneratorTabProps> = ({
     setNamaBank('BCA');
     setNoRekening('1683773887');
     setKesesuaianAkun('059.09.WA.7427.CCL.101.101.A.522141');
+    setUsePpn11(true);
+    setUsePph2(true);
+    setAutoCalcTax(true);
     setPpnPajak(3953559);
     setPphPajak(718829);
     setKetersediaanPagu(1920332973);
@@ -591,6 +597,24 @@ export const InvoiceGeneratorTab: React.FC<InvoiceGeneratorTabProps> = ({
   const totalItemsCalculated = currentItems.reduce((acc, itm) => acc + (Number(itm.totalHarga) || 0), 0);
   const effectiveNilaiRp = totalItemsCalculated > 0 ? totalItemsCalculated : nilaiRp;
 
+  // Perhitungan Pajak Opsional PPN 11% dan PPh 2% dari Nilai yang Dibayarkan
+  // - Nilai Kena Pajak (DPP) = Nilai Bayar / 1,11
+  // - Nilai jika tidak kena pajak 11% = Nilai Bayar / 1,11 / 1,02
+  const nilaiDpp = effectiveNilaiRp > 0 ? Math.round(effectiveNilaiRp / 1.11) : 0;
+  const nilaiTanpaPpn11 = effectiveNilaiRp > 0 ? Math.round(effectiveNilaiRp / 1.11 / 1.02) : 0;
+  const calculatedPpn11 = usePpn11 && effectiveNilaiRp > 0 ? effectiveNilaiRp - nilaiDpp : 0;
+  const calculatedPph2 = usePph2 && effectiveNilaiRp > 0
+    ? (usePpn11 ? Math.round(nilaiDpp * 0.02) : Math.max(0, nilaiDpp - nilaiTanpaPpn11))
+    : 0;
+  const totalPotonganPajak = (Number(ppnPajak) || 0) + (Number(pphPajak) || 0);
+  const nilaiBersihDiterima = Math.max(0, effectiveNilaiRp - totalPotonganPajak);
+
+  useEffect(() => {
+    if (!autoCalcTax) return;
+    setPpnPajak(calculatedPpn11);
+    setPphPajak(calculatedPph2);
+  }, [autoCalcTax, calculatedPpn11, calculatedPph2]);
+
   // Dynamic Autofit Table Font Sizing (disesuaikan lebar area isi kertas A4 = 15.5 cm)
   const longestItemText = currentItems.reduce((max, itm) => {
     const len = Math.max((itm.namaItem || '').length, (itm.spesifikasi || '').length);
@@ -672,6 +696,10 @@ export const InvoiceGeneratorTab: React.FC<InvoiceGeneratorTabProps> = ({
       kesesuaianAkunPembebanan: kesesuaianAkun,
       ppnPajak,
       pphPajak,
+      usePpn11,
+      usePph2,
+      nilaiDpp,
+      nilaiTanpaPpn11,
       ketersediaanPagu,
       catatanPenguji,
       namaPpspm,
@@ -1198,8 +1226,11 @@ export const InvoiceGeneratorTab: React.FC<InvoiceGeneratorTabProps> = ({
             <td style="border: 1pt solid #000; text-align: center; padding: 4pt; vertical-align: top;">7</td>
             <td style="border: 1pt solid #000; padding: 4pt 8pt; vertical-align: top;">Akun Potongan (Akun Potongan/Pajak/Pendapatan)</td>
             <td style="border: 1pt solid #000; padding: 4pt 8pt; vertical-align: top;">
-              PPN : ${formatRupiah(ppnPajak)},-<br>
-              PPH : ${formatRupiah(pphPajak)},-
+              PPN${usePpn11 ? ' (11%)' : ''} : ${formatRupiah(ppnPajak)},-${!usePpn11 ? ' <i>(Tidak Kena)</i>' : ''}<br>
+              PPH${usePph2 ? ' (2%)' : ''} : ${formatRupiah(pphPajak)},-${!usePph2 ? ' <i>(Tidak Kena)</i>' : ''}<br>
+              <span style="font-size: 9pt; color: #333;">
+                Nilai Kena Pajak (÷1,11): ${formatRupiah(nilaiDpp)},-${!usePpn11 ? ` | Tanpa PPN 11% (÷1,11÷1,02): ${formatRupiah(nilaiTanpaPpn11)},-` : ''}
+              </span>
             </td>
           </tr>
           <tr>
@@ -1960,20 +1991,89 @@ export const InvoiceGeneratorTab: React.FC<InvoiceGeneratorTabProps> = ({
               </div>
 
               {/* Automatic Amount Banner */}
-              <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] text-slate-400 block uppercase">Nilai Termin Terpilih:</span>
-                  <span className="text-base font-bold font-mono text-amber-300">
-                    {formatRupiah(effectiveNilaiRp)}
-                  </span>
+              <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] text-slate-400 block uppercase">Nilai Termin Terpilih (Nilai Bayar):</span>
+                    <span className="text-base font-bold font-mono text-amber-300">
+                      {formatRupiah(effectiveNilaiRp)}
+                    </span>
+                  </div>
+                  <div className="text-right text-[11px] text-slate-400">
+                    <span className="px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 font-semibold border border-blue-500/30 block">
+                      {terminLabel}
+                    </span>
+                    <span className="text-[10px] text-slate-400 mt-0.5 block">
+                      Bulan: {monthNamesMap[selectedMonthKey]}
+                    </span>
+                  </div>
                 </div>
-                <div className="text-right text-[11px] text-slate-400">
-                  <span className="px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 font-semibold border border-blue-500/30 block">
-                    {terminLabel}
-                  </span>
-                  <span className="text-[10px] text-slate-400 mt-0.5 block">
-                    Bulan: {monthNamesMap[selectedMonthKey]}
-                  </span>
+
+                {/* Opsi Pajak 11% & 2% */}
+                <div className="pt-2.5 border-t border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-300">
+                      Opsi Pajak (PPN 11% &amp; PPh 2%)
+                    </span>
+                    <div className="flex items-center gap-3">
+                      <label className="flex items-center gap-1.5 text-[11px] text-slate-200 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={usePpn11}
+                          onChange={(e) => {
+                            setUsePpn11(e.target.checked);
+                            setAutoCalcTax(true);
+                          }}
+                          className="rounded border-slate-600 bg-slate-900 text-indigo-500 focus:ring-indigo-500 cursor-pointer"
+                        />
+                        <span>PPN 11%</span>
+                      </label>
+                      <label className="flex items-center gap-1.5 text-[11px] text-slate-200 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={usePph2}
+                          onChange={(e) => {
+                            setUsePph2(e.target.checked);
+                            setAutoCalcTax(true);
+                          }}
+                          className="rounded border-slate-600 bg-slate-900 text-amber-500 focus:ring-amber-500 cursor-pointer"
+                        />
+                        <span>PPh 2%</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5 text-[10px] font-mono">
+                    <div className="bg-slate-900/90 border border-slate-800 rounded px-2 py-1.5">
+                      <span className="text-slate-400 font-sans block">Nilai Kena Pajak (÷ 1,11)</span>
+                      <span className="text-cyan-300 font-semibold">{formatRupiah(nilaiDpp)}</span>
+                    </div>
+                    <div className="bg-slate-900/90 border border-slate-800 rounded px-2 py-1.5">
+                      <span className="text-slate-400 font-sans block">Tanpa Pajak 11% (÷ 1,11 ÷ 1,02)</span>
+                      <span className="text-emerald-300 font-semibold">{formatRupiah(nilaiTanpaPpn11)}</span>
+                    </div>
+                    <div className="bg-slate-900/90 border border-slate-800 rounded px-2 py-1.5">
+                      <span className="text-slate-400 font-sans block">Potongan PPN 11%</span>
+                      <span className={usePpn11 ? 'text-indigo-300 font-semibold' : 'text-slate-500'}>
+                        {formatRupiah(ppnPajak)}
+                      </span>
+                    </div>
+                    <div className="bg-slate-900/90 border border-slate-800 rounded px-2 py-1.5">
+                      <span className="text-slate-400 font-sans block">Potongan PPh 2%</span>
+                      <span className={usePph2 ? 'text-amber-300 font-semibold' : 'text-slate-500'}>
+                        {formatRupiah(pphPajak)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between text-[11px] pt-1">
+                    <span className="text-slate-400">
+                      Nilai Bersih Diterima ({usePpn11 || usePph2 ? 'setelah pajak' : 'tanpa potongan'}):
+                    </span>
+                    <span className="font-mono font-bold text-emerald-400">
+                      {formatRupiah(nilaiBersihDiterima)}
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -2382,24 +2482,81 @@ export const InvoiceGeneratorTab: React.FC<InvoiceGeneratorTabProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-slate-400 text-[11px] block mb-0.5">7. Potongan PPN (Rp)</label>
-                  <input
-                    type="number"
-                    value={ppnPajak}
-                    onChange={(e) => setPpnPajak(Number(e.target.value))}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-indigo-500"
-                  />
+              <div className="p-2.5 rounded-lg bg-slate-950/80 border border-slate-800 space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-3">
+                    <label className="flex items-center gap-1.5 text-[11px] text-slate-200 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={usePpn11}
+                        onChange={(e) => {
+                          setUsePpn11(e.target.checked);
+                          setAutoCalcTax(true);
+                        }}
+                        className="rounded border-slate-600 bg-slate-900 text-indigo-500 focus:ring-indigo-500 cursor-pointer"
+                      />
+                      <span>PPN 11%</span>
+                    </label>
+                    <label className="flex items-center gap-1.5 text-[11px] text-slate-200 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={usePph2}
+                        onChange={(e) => {
+                          setUsePph2(e.target.checked);
+                          setAutoCalcTax(true);
+                        }}
+                        className="rounded border-slate-600 bg-slate-900 text-amber-500 focus:ring-amber-500 cursor-pointer"
+                      />
+                      <span>PPh 2%</span>
+                    </label>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAutoCalcTax(true);
+                      setPpnPajak(calculatedPpn11);
+                      setPphPajak(calculatedPph2);
+                    }}
+                    className="px-2 py-0.5 rounded bg-indigo-950 hover:bg-indigo-900 text-indigo-300 border border-indigo-700/60 text-[10px] font-semibold cursor-pointer"
+                  >
+                    {autoCalcTax ? 'Otomatis Aktif' : 'Hitung Otomatis'}
+                  </button>
                 </div>
-                <div>
-                  <label className="text-slate-400 text-[11px] block mb-0.5">Potongan PPH (Rp)</label>
-                  <input
-                    type="number"
-                    value={pphPajak}
-                    onChange={(e) => setPphPajak(Number(e.target.value))}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-indigo-500"
-                  />
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-slate-400 text-[11px] block mb-0.5">
+                      7. Potongan PPN {usePpn11 ? '(11%)' : '(Non-aktif)'} (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      value={ppnPajak}
+                      onChange={(e) => {
+                        setAutoCalcTax(false);
+                        setPpnPajak(Number(e.target.value));
+                      }}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 text-[11px] block mb-0.5">
+                      Potongan PPH {usePph2 ? '(2%)' : '(Non-aktif)'} (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      value={pphPajak}
+                      onChange={(e) => {
+                        setAutoCalcTax(false);
+                        setPphPajak(Number(e.target.value));
+                      }}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="text-[10px] text-slate-400 flex flex-wrap items-center justify-between gap-1 font-mono pt-1 border-t border-slate-800/80">
+                  <span>DPP (÷1,11): <b className="text-cyan-300">{formatRupiah(nilaiDpp)}</b></span>
+                  <span>Tanpa PPN 11% (÷1,11÷1,02): <b className="text-emerald-300">{formatRupiah(nilaiTanpaPpn11)}</b></span>
                 </div>
               </div>
 
@@ -3114,8 +3271,19 @@ export const InvoiceGeneratorTab: React.FC<InvoiceGeneratorTabProps> = ({
                         Akun Potongan (Akun Potongan/Pajak/Pendapatan)
                       </td>
                       <td className="border border-black p-1.5 align-top font-mono">
-                        PPN : {formatRupiah(ppnPajak)},-<br />
-                        PPH : {formatRupiah(pphPajak)},-
+                        PPN{usePpn11 ? ' (11%)' : ''} : {formatRupiah(ppnPajak)},-
+                        {!usePpn11 && <span className="font-sans italic text-slate-600"> (Tidak Kena)</span>}
+                        <br />
+                        PPH{usePph2 ? ' (2%)' : ''} : {formatRupiah(pphPajak)},-
+                        {!usePph2 && <span className="font-sans italic text-slate-600"> (Tidak Kena)</span>}
+                        <div className="text-[8.5pt] text-slate-700 font-sans mt-0.5">
+                          Nilai Kena Pajak (÷1,11): <span className="font-mono">{formatRupiah(nilaiDpp)},-</span>
+                          {!usePpn11 && (
+                            <>
+                              {' '}| Tanpa PPN 11% (÷1,11÷1,02): <span className="font-mono">{formatRupiah(nilaiTanpaPpn11)},-</span>
+                            </>
+                          )}
+                        </div>
                       </td>
                     </tr>
                     <tr>
@@ -3774,6 +3942,13 @@ export const InvoiceGeneratorTab: React.FC<InvoiceGeneratorTabProps> = ({
                           if (tag.ketentuanSanksi) setKetentuanSanksi(tag.ketentuanSanksi);
                           if (tag.riwayatTermin) setRiwayatTermin(tag.riwayatTermin);
                           if (tag.lampiranKelengkapan) setLampiranKelengkapan(tag.lampiranKelengkapan);
+                          if (typeof tag.usePpn11 === 'boolean') setUsePpn11(tag.usePpn11);
+                          if (typeof tag.usePph2 === 'boolean') setUsePph2(tag.usePph2);
+                          if (typeof tag.ppnPajak === 'number' || typeof tag.pphPajak === 'number') {
+                            setAutoCalcTax(false);
+                            if (typeof tag.ppnPajak === 'number') setPpnPajak(tag.ppnPajak);
+                            if (typeof tag.pphPajak === 'number') setPphPajak(tag.pphPajak);
+                          }
                           setActiveDocTab('resume');
                         }}
                         className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-cyan-400 hover:text-cyan-300 font-medium text-[11px] cursor-pointer"
